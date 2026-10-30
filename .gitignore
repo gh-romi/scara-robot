@@ -1,0 +1,36 @@
+# MATLAB & Simulink autosave / version backup files
+*.asv
+*.m~
+*.autosave
+*.slx.r20*
+*.slx.original
+
+# Simulink cache, code generation, and project temp files
+slprj/
+*.slxc
+*_ert_rtw/
+*.mex*
+.SimulinkProject/
+resources/
+
+# STM32 Nucleo firmware binaries & CubeMX generated HAL (keep *.ioc tracked!)
+*.bin
+*.elf
+*.hex
+*.map
+**/Drivers/
+**/STM32CubeIDE/
+.mxproject
+
+# Python & OS / IDE local files
+.venv/
+__pycache__/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Slozky a zadani ze cvik
+doc/
+cvika/
+*.pdf
+!/dotaznik_projekt_student - Copy.pdf
