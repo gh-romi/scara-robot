@@ -74,6 +74,28 @@ M2_cnt_max   = 2^31 - 1;   % [kroky] Největší kladný stav 32bitového číta
 M2_theta_max = floor(M2_cnt_max * 360 / M2_CPR) - 30;     % [°] ~ +3,9e8° (asi 1,09 milionu otáček)
 M2_theta_min = -M2_theta_max;                             % [°]
 
+%% 1d. Geometrie pro 3D model (scara_mb.slx) a kinematiku (scara_fk.m, scara_ik.m)
+% Zatím jednoduché tvary (kvádry, válec); po exportu z Inventoru nahradit hodnotami z CAD.
+% Konvence úhlů kloubů (q): q = 0 -> rameno míří podél osy +x, kladný úhel = proti
+% směru hodinových ručiček při pohledu shora (kolem osy +z); q2 je úhel ramene 2
+% vůči rameni 1. Převod z úhlu motoru: q = kin_dir * theta + kin_off.
+% !! Směr (kin_dir) a nulu (kin_off) ověřit na skutečném robotu (porovnat s 3D modelem).
+L1        = L_arm;         % [m] Vzdálenost os kloubu 1 a kloubu 2 (length 1)
+L2        = L_arm;         % [m] Vzdálenost osy kloubu 2 a špičky / fixy (length 2)
+kin_dir_1 = +1;            % [-] Směr (direction) kloubu 1: q1 = kin_dir_1 * theta + kin_off_1
+kin_dir_2 = +1;            % [-] Směr (direction) kloubu 2: q2 = kin_dir_2 * theta_2 + kin_off_2
+kin_off_1 = 0;             % [°] Posun nuly (offset) kloubu 1
+kin_off_2 = 0;             % [°] Posun nuly (offset) kloubu 2
+m_mot     = 0.10;          % [kg] Hmotnost (mass) motoru GA25-370 s převodovkou (odhad, zvážit)
+d_mot     = 0.025;         % [m] Průměr (diameter) motoru
+l_mot     = 0.065;         % [m] Délka (length) motoru s převodovkou
+base_xy   = 0.12;          % [m] Půdorys základny (base) – čtverec
+base_h    = 0.06;          % [m] Výška (height) základny – kloub 1 je na její horní ploše
+% 3D model z CAD (scara_mb_cad.slx): přehrávání (prehraj_beh) / živé zrcadlení (zrcadlo_live)
+MB_LIVE     = 0;           % [-] Zdroj úhlů: 0 = záznam mb_in (přehrávání), 1 = živě z běžícího modelu desky
+mb_tc       = 0.005;       % [s] Časová konstanta (time constant) vyhlazení vstupu kloubů (živě se nastaví 0.05)
+mb_live_src = 'scara_hw_2m';  % Živé zrcadlení čte běh, jehož název obsahuje tento text (source)
+
 %% 2. Enkodér, limity úhlu a ochrana driveru (CV3)
 PPR        = 11;           % [pulzy/ot] Pulzy na otáčku hřídele motoru v jednom kanálu (pulses per revolution)
 gear_ratio = 45;           % [-] Jmenovitý převodový poměr (gear ratio) (~1:45)
@@ -179,6 +201,7 @@ N_CTRL  = 10;              % Okno odhadu rychlosti pro regulátor (controller), 
 DIV     = 1;               % Dělitel (divider) periody regulátoru (T_ctrl = DIV * Ts)
 DIST    = 0;               % Porucha (disturbance) přičtená ke střídě u
 U0C     = 1;               % 1 = zapnutá kompenzace mrtvého pásma (u0 compensation)
+REF_SRC = 0;               % Zdroj (source) žádané hodnoty v scara_hw_2m: 0 = konstanta REF (jed_na_bod), 1 = testovací signál
 
 % --- M2 (význam stejný jako u M1) ---
 MODE_2    = 4;
@@ -201,6 +224,7 @@ N_CTRL_2  = 10;
 DIV_2     = 1;
 DIST_2    = 0;
 U0C_2     = 1;
+REF_SRC_2 = 0;
 
 % Ovládací proměnné panelu / za běhu (enable = 1, aby SW simulace hned běžela;
 % modely pro desku si v PreLoadFcn nastaví enable = 0, enable_2 = 0)
@@ -209,6 +233,10 @@ enable         = 1;    enable_2         = 1;
 brake_at_limit = 1;    brake_at_limit_2 = 1;
 home_cmd       = 0;    home_cmd_2       = 0;
 stall_reset    = 0;    stall_reset_2    = 0;
+
+% Struktura pro kinematiku (scara_fk / scara_ik / jed_na_bod / prehraj_beh)
+scara_kin = struct('L1', L1, 'L2', L2, 'dir', [kin_dir_1 kin_dir_2], ...
+    'off', [kin_off_1 kin_off_2], 'lim1', [theta_min theta_max]);
 
 fprintf('\n--- constants.m (SCARA: M1 + M2) ---\n');
 fprintf('Arm (ABS):     L = %.0f cm, m = %.1f g, J_arm = %.2e kg*m^2\n', ...
