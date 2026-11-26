@@ -1,18 +1,21 @@
 %% constants.m – parametry SCARA (kloub 1 = motor M1, kloub 2 = motor M2)
 %
 %  Co dělá:   Načte do pracovního prostoru všechny parametry, které potřebují
-%             scara_sw_test.slx, scara_hw_test.slx (jen M1) a scara_hw_2m.slx (M1 + M2):
+%             scara_sw_test.slx (jen kloub 1) a scara_hw_2m.slx (M1 + M2):
 %             - fyzikální model ramen SCARA (délka 15 cm, plast ABS)
 %             - model DC motoru GA25-370 + převodovka + enkodér (z CV3/CV4, bez vůle)
 %             - softwarové a mechanické limity úhlu
-%               (M1: bez limitu otáček – jen ochrana 32bitového čítače TIM2;
-%                M2: -120° až +120°, 16bitový čítač TIM1 by přetekl po ~16,6 otáčky)
+%               (M1 = kloub 1, základna: -120° až +120°, 16bitový čítač TIM1;
+%                M2 = kloub 2, konec ramene: bez limitu otáček, 32bitový čítač TIM2)
 %             - parametry regulátorů (P, PD, PID, kaskáda, relé)
 %
 %  Pojmenování: proměnné bez přípony patří M1 (stejná jména jako v cv4_hotovy.slx),
 %             proměnné s příponou _2 patří M2 (např. MODE_2, REF_2, enable_2).
 %             M1_* / M2_* = naměřené (identifikované) hodnoty motoru.
 %             Společné pro oba motory: Ts, u_max, N, stall_u, stall_w, stall_t.
+%  Pozn.:     26. 11. 2026 prohozeno označení motorů, aby odpovídalo kloubům:
+%             M1 = motor kloubu 1 (dříve "M2"), M2 = motor kloubu 2 (dříve "M1").
+%             scara_hw_test.slx (jednoosý) je zastaralý – používej scara_hw_2m.slx.
 %
 %  Spuštění:  Spusť tento skript (F5) před simulací
 %             (volá se také automaticky z PreLoadFcn / InitFcn modelů).
@@ -34,41 +37,42 @@ J_arm   = (1/3) * m_arm * L_arm^2 + (1/12) * m_arm * w_arm^2; % [kg*m^2] Moment 
 % Pozn.: rameno 2 má stejnou délku, proto se pro M2 počítá se stejným J_arm.
 % (Zatížení kloubu 1 ramenem 2 a motorem M2 zde zatím není zahrnuto.)
 
-%% 1b. Motor M1 (kloub 1, TB6612 kanál A) – identifikace 24. 11. 2026
+%% 1b. Motor M1 (kloub 1 = základna, TB6612 kanál B) – ZATÍM NEZMĚŘENO
+% Zapojení: PWMB = PB7 (TIM4_CH2), BIN1 = PB0 (A3), BIN2 = PB1 (CN10 pin 24),
+%           enkodér PA8/PA9 (D7/D8, TIM1 – jen 16bitový čítač).
+% CPR změřeno ručně (25. 11. 2026). K, tau a u0 jsou zatím převzaté z měření
+% motoru M2 (stejný typ GA25-370) – po měření (zmer_motory.m) přepsat.
+M1_CPR       = 1975;       % [pulzy/ot] Kvadraturní pulzy na otáčku výstupní hřídele (counts per revolution)
+M1_K         = 774;        % [°/s na jednotku střídy] Ustálené zesílení rychlosti (ZATÍM z M2)
+M1_tau       = 0.034;      % [s] Mechanická časová konstanta (ZATÍM z M2)
+M1_u0_plus   = 0.08;       % [-] Mrtvé pásmo pro u > 0 (ZATÍM z M2)
+M1_u0_minus  = -0.08;      % [-] Mrtvé pásmo pro u < 0 (ZATÍM z M2)
+M1_u0        = (abs(M1_u0_plus) + abs(M1_u0_minus)) / 2;   % [-] 0,08
+% Kloub 1 má rozsah ±120° (mechanický doraz ±125°). 16bitový čítač TIM1
+% (int16: ±32 767 kroků, asi ±16,6 otáčky) na to stačí s velkou rezervou.
+M1_theta_min = -120;       % [°] Softwarový limit CCW
+M1_theta_max = +120;       % [°] Softwarový limit CW
+
+%% 1c. Motor M2 (kloub 2 = konec ramene, TB6612 kanál A) – identifikace 24. 11. 2026
 % Změřeno na desce skriptem cvika/CV4/rychla_cesta/zmer_motor.m (verze pro SCARA:
 % pohyb v rozsahu +-105°, po každém běhu návrat do 0 v uzavřené smyčce):
 %   běh B: skoky v otevřené smyčce u = 0,2 -> 118 °/s, u = 0,4 -> 273 °/s
 %   kontrola modelem (1. řád + mrtvé pásmo): RMS 21 °/s při rozsahu 273 °/s
 % CPR změřeno ručně: 20 otáček výstupní hřídele, stav čítače / 20.
 % Zapojení: PWMA = PB6 (TIM4_CH1, D10), AIN1 = PB10, AIN2 = PC7,
-%           enkodér PA0/PA1 (TIM2, 32bitový čítač).
-M1_CPR       = 1976;       % [pulzy/ot] Kvadraturní pulzy na otáčku výstupní hřídele (counts per revolution)
-M1_K         = 774;        % [°/s na jednotku střídy] Ustálené zesílení rychlosti
-M1_tau       = 0.034;      % [s] Mechanická časová konstanta (náběh na 63 %, skok 0,2 -> 0,4)
-M1_u0_plus   = 0.08;       % [-] Statické mrtvé pásmo pro u > 0 (střída rozjezdu)
-M1_u0_minus  = -0.08;      % [-] Statické mrtvé pásmo pro u < 0
-M1_u0        = (abs(M1_u0_plus) + abs(M1_u0_minus)) / 2;   % [-] 0,08
-% Kloub 1 se otáčí o 360° a víc, bez mechanického dorazu. Limit je jen ochrana
+%           enkodér PA0/PA1 (A0/A1, TIM2, 32bitový čítač).
+M2_CPR       = 1976;       % [pulzy/ot] Kvadraturní pulzy na otáčku výstupní hřídele (counts per revolution)
+M2_K         = 774;        % [°/s na jednotku střídy] Ustálené zesílení rychlosti
+M2_tau       = 0.034;      % [s] Mechanická časová konstanta (náběh na 63 %, skok 0,2 -> 0,4)
+M2_u0_plus   = 0.08;       % [-] Statické mrtvé pásmo pro u > 0 (střída rozjezdu)
+M2_u0_minus  = -0.08;      % [-] Statické mrtvé pásmo pro u < 0
+M2_u0        = (abs(M2_u0_plus) + abs(M2_u0_minus)) / 2;   % [-] 0,08
+% Kloub 2 se otáčí o 360° a víc, bez mechanického dorazu. Limit je jen ochrana
 % před přetečením 32bitového čítače TIM2 (int32: ±2 147 483 647 kroků, tj. asi
 % ±1,09 milionu otáček) – v praxi tedy bez limitu. Rezerva 30° na doběh.
-M1_cnt_max   = 2^31 - 1;   % [kroky] Největší kladný stav 32bitového čítače (counter max)
-M1_theta_max = floor(M1_cnt_max * 360 / M1_CPR) - 30;     % [°] ~ +3,9e8° (asi 1,09 milionu otáček)
-M1_theta_min = -M1_theta_max;                             % [°]
-
-%% 1c. Motor M2 (kloub 2, TB6612 kanál B) – ZATÍM NEZMĚŘENO
-% Zapojení: PWMB = PB7 (TIM4_CH2), BIN1 = PB0 (A3), BIN2 = PB1,
-%           enkodér PA8/PA9 (D7/D8, TIM1 – jen 16bitový čítač).
-% K, tau a u0 jsou zatím převzaté z M1 – po měření (zmer_motory.m) přepsat.
-M2_CPR       = 1975;       % [pulzy/ot] Kvadraturní pulzy na otáčku (counts per revolution), změřeno ručně 25. 11. 2026
-M2_K         = M1_K;       % [°/s na jednotku střídy] Ustálené zesílení rychlosti (ZATÍM z M1)
-M2_tau       = M1_tau;     % [s] Mechanická časová konstanta (ZATÍM z M1)
-M2_u0_plus   = M1_u0_plus; % [-] Mrtvé pásmo pro u > 0 (ZATÍM z M1)
-M2_u0_minus  = M1_u0_minus;% [-] Mrtvé pásmo pro u < 0 (ZATÍM z M1)
-M2_u0        = (abs(M2_u0_plus) + abs(M2_u0_minus)) / 2;
-% Kloub 2 má rozsah ±120° (mechanický doraz ±125°). 16bitový čítač TIM1
-% (int16: ±32 767 kroků, asi ±16,6 otáčky) na to stačí s velkou rezervou.
-M2_theta_min = -120;       % [°] Softwarový limit CCW
-M2_theta_max = +120;       % [°] Softwarový limit CW
+M2_cnt_max   = 2^31 - 1;   % [kroky] Největší kladný stav 32bitového čítače (counter max)
+M2_theta_max = floor(M2_cnt_max * 360 / M2_CPR) - 30;     % [°] ~ +3,9e8° (asi 1,09 milionu otáček)
+M2_theta_min = -M2_theta_max;                             % [°]
 
 %% 2. Enkodér, limity úhlu a ochrana driveru (CV3)
 PPR        = 11;           % [pulzy/ot] Pulzy na otáčku hřídele motoru v jednom kanálu (pulses per revolution)
@@ -79,24 +83,21 @@ CPR        = M1_CPR;       % [pulzy/ot] Kvadraturní pulzy na otáčku výstupn�
 i_gear     = CPR / (4 * PPR); % [-] Přesný převodový poměr (gear) z CPR (~44,9)
 enc_sign   = +1;           % [-] Znaménko (sign) směru enkodéru (+1: CW zvyšuje čítač)
 
-% Limity úhlu M1: bez mechanického dorazu, jen ochrana 32bitového čítače
-% (scara_sw_test.slx tak nemá u kloubu 1 žádný mechanický doraz)
-theta_min      = M1_theta_min; % [°] Ochranný limit CCW (přetečení čítače, ~ -3,9e8°)
-theta_max      = M1_theta_max; % [°] Ochranný limit CW (přetečení čítače, ~ +3,9e8°)
-theta_mech_min = theta_min - 5; % [°] "Mechanický" (mechanical) doraz CCW – u M1 jen formálně
-theta_mech_max = theta_max + 5; % [°] "Mechanický" (mechanical) doraz CW – u M1 jen formálně
+% Limity úhlu M1: celkový rozsah 240° (-120° až +120° kolem výchozí polohy 0°)
+% Pozn.: rozsah [-120, +120] drží výchozí polohu (0°) uprostřed pracovního
+% prostoru, takže rameno při t = 0 nestartuje na aktivním koncovém spínači.
+theta_min      = M1_theta_min; % [°] Softwarový limit CCW (-120°)
+theta_max      = M1_theta_max; % [°] Softwarový limit CW (+120°)
+theta_mech_min = theta_min - 5; % [°] Mechanický (mechanical) doraz CCW (-125°, 5° rezerva na doběh)
+theta_mech_max = theta_max + 5; % [°] Mechanický (mechanical) doraz CW (+125°, 5° rezerva na doběh)
 
 % --- M2 ---
 CPR_2       = M2_CPR;          % [pulzy/ot] Kvadraturní pulzy na otáčku (counts per revolution)
 i_gear_2    = CPR_2 / (4 * PPR); % [-] Přesný převodový poměr (gear) z CPR
 enc_sign_2  = +1;              % [-] Znaménko (sign) směru enkodéru (+1: CW zvyšuje čítač)
-% Limity úhlu M2: celkový rozsah 240° (-120° až +120° kolem výchozí polohy 0°)
-% Pozn.: rozsah [-120, +120] drží výchozí polohu (0°) uprostřed pracovního
-% prostoru, takže rameno při t = 0 nestartuje na aktivním koncovém spínači.
-theta_min_2      = M2_theta_min;    % [°] Softwarový limit CCW (-120°)
-theta_max_2      = M2_theta_max;    % [°] Softwarový limit CW (+120°)
-theta_mech_min_2 = theta_min_2 - 5; % [°] Mechanický (mechanical) doraz CCW (-125°, 5° rezerva na doběh)
-theta_mech_max_2 = theta_max_2 + 5; % [°] Mechanický (mechanical) doraz CW (+125°, 5° rezerva na doběh)
+% Limity úhlu M2: bez mechanického dorazu, jen ochrana 32bitového čítače
+theta_min_2 = M2_theta_min;    % [°] Ochranný limit CCW (přetečení čítače, ~ -3,9e8°)
+theta_max_2 = M2_theta_max;    % [°] Ochranný limit CW (přetečení čítače, ~ +3,9e8°)
 
 % Strop střídy driveru TB6612FNG a hlídač zaseknutí (stall) – společné pro M1 i M2
 u_max   = 0.60;            % [-] Nejvyšší (max) střída PWM (60 % -> ~1,0 A trvale)
@@ -159,7 +160,7 @@ Kiv_2    = Kv_2 / tau_2;
 %% 5. Režim regulátoru a parametry simulace (stejná jména jako v cv4_hotovy.slx)
 % --- M1 ---
 MODE    = 4;               % Režim (mode): 0 ruční u_manual, 1 P, 2 PD, 3 PID, 4 kaskáda, 5 relé, 6 vlastní regulátor
-REF     = 90;              % [°] Žádaný úhel kloubu 1 (reference), bez omezení rozsahu (i víc otáček)
+REF     = 90;              % [°] Žádaný úhel kloubu 1 (reference), v rozsahu -120° .. +120°
 PROFILE = 1;               % 1 = lichoběžníkový rychlostní profil (profile), 0 = skok žádané hodnoty
 VMAX    = round(0.6 * K * (u_max - u0));   % [°/s] Nejvyšší (max) rychlost (velocity) profilu
 AMAX    = round(VMAX / (3 * tau), -1);     % [°/s^2] Nejvyšší (max) zrychlení (acceleration) profilu
@@ -181,7 +182,7 @@ U0C     = 1;               % 1 = zapnutá kompenzace mrtvého pásma (u0 compens
 
 % --- M2 (význam stejný jako u M1) ---
 MODE_2    = 4;
-REF_2     = 0;             % [°] Žádaný úhel kloubu 2, v rozsahu -120° .. +120°
+REF_2     = 0;             % [°] Žádaný úhel kloubu 2, bez omezení rozsahu (i víc otáček)
 PROFILE_2 = 1;
 VMAX_2    = round(0.6 * K_2 * (u_max - u0_2));
 AMAX_2    = round(VMAX_2 / (3 * tau_2), -1);
@@ -216,8 +217,8 @@ fprintf('M1 motor+arm:  K = %.0f deg/s, tau = %.2f ms (motor %.1f + arm %.2f), u
         K, tau*1e3, tau_motor*1e3, d_tau_arm*1e3, u0, CPR);
 fprintf('M2 motor+arm:  K = %.0f deg/s, tau = %.2f ms (motor %.1f + arm %.2f), u0 = %.3f, CPR = %d\n', ...
         K_2, tau_2*1e3, tau_motor_2*1e3, d_tau_arm_2*1e3, u0_2, CPR_2);
-fprintf('Limits:        M1 [%+.3g°, %+.3g°] (32-bit counter, no stops) | M2 [%+d°, %+d°] (mech [%+d°, %+d°])\n', ...
-        theta_min, theta_max, theta_min_2, theta_max_2, theta_mech_min_2, theta_mech_max_2);
+fprintf('Limits:        M1 [%+d°, %+d°] (mech [%+d°, %+d°], 16-bit TIM1) | M2 [%+.3g°, %+.3g°] (32-bit TIM2, no stops)\n', ...
+        theta_min, theta_max, theta_mech_min, theta_mech_max, theta_min_2, theta_max_2);
 fprintf('Cascade M1:    KPOS = %g, KV = %.5f, KIV = %.4f | VMAX = %g deg/s, AMAX = %g deg/s^2\n', ...
         KPOS, KV, KIV, VMAX, AMAX);
 fprintf('Cascade M2:    KPOS = %g, KV = %.5f, KIV = %.4f | VMAX = %g deg/s, AMAX = %g deg/s^2\n', ...

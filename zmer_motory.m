@@ -24,11 +24,11 @@ function zmer_motory(mots)
 %                   a doba náběhu na 63 % dá tau
 %  Pohyb zůstává uvnitř softwarových limitů z constants.m (R = min(|limity|) - 15 °).
 %  Doby kroků jsou pro oba motory stejné (bere se kratší z obou plánů), takže
-%  rozsah hlídá motor s užšími limity (M2 ±120°; M1 je bez limitu otáček,
+%  rozsah hlídá motor s užšími limity (M1 = kloub 1 ±120°; M2 = kloub 2 je bez limitu otáček,
 %  sám by jel nejdelší plán: přejezd 1.2 s, skoky 0.6 s). Každý běh končí NÁVRATEM DO 0
 %  V UZAVŘENÉ SMYČCE (kaskáda, MODE 4, profil) po pauze 1.5 s; záznam se v této
 %  pauze ořízne, takže návrat se nevyhodnocuje.
-%  => ZAČÍNEJ S RAMENEM 2 UPROSTŘED (0 °) jeho rozsahu (rameno 1 může být kdekoli).
+%  => ZAČÍNEJ S RAMENEM 1 UPROSTŘED (0 °) jeho rozsahu (rameno 2 může být kdekoli).
 %  Každý běh začíná softwarovým nulováním (HOME) a pohon se na konci vypne
 %  v každém případě.
 %
@@ -86,7 +86,7 @@ lat = 0;                                     % odhad zpoždění (latency) jedno
 cleanup = onCleanup(@() safe_off(model, offList));  % úklid (cleanup) i při chybě nebo Ctrl+C
 
 % ================= BĚH A: sonda (probe) =================
-% návrat jen v otevřené smyčce -> nepřesný: tolerance 0.3*R (M2: ~31 °); M1 je bez
+% návrat jen v otevřené smyčce -> nepřesný: tolerance 0.3*R (M1: ~31 °); M2 je bez
 % limitu (R obrovské), u něj se nekontroluje -- další běh si nulu nastaví přes HOME
 dA = run_board('A: probe u=+0.15', @probe_sched, 0.3 * R);
 w015 = zeros(1, 2); s = zeros(1, 2); dth = zeros(1, 2);
@@ -109,7 +109,7 @@ end
 % zvyšuje theta. Při s = -1 by regulátor rameno roztočil -> dál nepokračovat.
 bad = mots(s(mots) < 0);
 if ~isempty(bad)
-    lead = {'AO1 <-> AO2', 'BO1 <-> BO2'};
+    lead = {'BO1 <-> BO2', 'AO1 <-> AO2'};   % M1 = kanál B, M2 = kanál A (od 26. 11. 2026)
     error(['zmer_motory: %s -- u>0 DECREASES theta (motor polarity reversed). Closed loop ' ...
         'would run away. Swap the motor leads (%s) and run again.'], ...
         strjoin(mname(bad), ', '), strjoin(lead(bad), ', '));
@@ -231,7 +231,7 @@ fprintf('DONE\n');
         % běh A: sonda (probe) u = +0.15 po dobu 0.5 s a návrat V OTEVŘENÉ SMYČCE
         % (u = -0.15 stejně dlouho). Směr motoru ještě není ověřený: při prohozené
         % polaritě by regulátor v uzavřené smyčce rameno roztočil (25. 11. 2026
-        % se tak M2 rozjel na -1572 °), proto tady žádná uzavřená smyčka není.
+        % se tak motor kloubu 1 rozjel na -1572 °), proto tady žádná uzavřená smyčka není.
         home_all();
         setm('enable', 1); setm('u_manual', 0.15);
         hold(0.5);
