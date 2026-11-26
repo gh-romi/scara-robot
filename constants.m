@@ -1,122 +1,227 @@
-%% constants.m – Parameters for scara_sw_test.slx (1st arm of SCARA, SW simulation)
+%% constants.m – parametry SCARA (kloub 1 = motor M1, kloub 2 = motor M2)
 %
-%  What it does: Loads all workspace parameters needed by scara_sw_test.slx:
-%                - Physical model of the 1st SCARA arm (15 cm length, ABS plastic)
-%                - DC motor GA25-370 + gearbox + encoder model (from CV3/CV4, no backlash)
-%                - Software and mechanical angle limits (-120° to +120°, i.e., 240° range)
-%                - Controller parameters (P, PD, PID, Cascade, Relay)
+%  Co dělá:   Načte do pracovního prostoru všechny parametry, které potřebují
+%             scara_sw_test.slx, scara_hw_test.slx (jen M1) a scara_hw_2m.slx (M1 + M2):
+%             - fyzikální model ramen SCARA (délka 15 cm, plast ABS)
+%             - model DC motoru GA25-370 + převodovka + enkodér (z CV3/CV4, bez vůle)
+%             - softwarové a mechanické limity úhlu
+%               (M1: bez limitu otáček – jen ochrana 32bitového čítače TIM2;
+%                M2: -120° až +120°, 16bitový čítač TIM1 by přetekl po ~16,6 otáčky)
+%             - parametry regulátorů (P, PD, PID, kaskáda, relé)
 %
-%  Usage:        Run this script (F5) before running scara_sw_test.slx
-%                (also called automatically by the model's PreLoadFcn / InitFcn).
+%  Pojmenování: proměnné bez přípony patří M1 (stejná jména jako v cv4_hotovy.slx),
+%             proměnné s příponou _2 patří M2 (např. MODE_2, REF_2, enable_2).
+%             M1_* / M2_* = naměřené (identifikované) hodnoty motoru.
+%             Společné pro oba motory: Ts, u_max, N, stall_u, stall_w, stall_t.
+%
+%  Spuštění:  Spusť tento skript (F5) před simulací
+%             (volá se také automaticky z PreLoadFcn / InitFcn modelů).
 % -------------------------------------------------------------------------
 
-Ts = 1e-3;                 % [s] Discrete sample time (1 ms, same as CV1–CV6)
+Ts = 1e-3;                 % [s] Perioda vzorkování (1 ms, stejně jako CV1–CV6)
 
-%% 1. Physical Parameters of SCARA 1st Arm (15 cm, ABS Plastic)
-L_arm   = 0.15;            % [m] Length of the 1st SCARA arm (15 cm)
-w_arm   = 0.025;           % [m] Effective width of the arm cross-section (2.5 cm)
-h_arm   = 0.008;           % [m] Effective thickness/height of the arm (8 mm)
-rho_ABS = 1040;            % [kg/m^3] Density of ABS plastic (~1.04 g/cm^3)
-infill  = 0.50;            % [-] 3D-print effective infill factor (0.5 = 50% infill, 1.0 = solid)
+%% 1. Fyzikální parametry ramene SCARA (15 cm, ABS) – obě ramena stejná
+L_arm   = 0.15;            % [m] Délka (length) ramene (arm) SCARA (15 cm)
+w_arm   = 0.025;           % [m] Efektivní šířka (width) průřezu ramene (2,5 cm)
+h_arm   = 0.008;           % [m] Efektivní tloušťka/výška (height) ramene (8 mm)
+rho_ABS = 1040;            % [kg/m^3] Hustota (rho) plastu ABS (~1,04 g/cm^3)
+infill  = 0.50;            % [-] Efektivní výplň 3D tisku (infill), 0,5 = 50 %, 1,0 = plné
 
-% Mass and moment of inertia of the 1st arm about the joint axis (rod pivoted at one end)
-V_arm   = L_arm * w_arm * h_arm;                              % [m^3] Geometric volume
-m_arm   = rho_ABS * V_arm * infill;                           % [kg] Arm mass (~15.6 g)
-J_arm   = (1/3) * m_arm * L_arm^2 + (1/12) * m_arm * w_arm^2; % [kg*m^2] Arm moment of inertia
+% Hmotnost a moment setrvačnosti ramene k ose kloubu (tyč otočná na jednom konci)
+V_arm   = L_arm * w_arm * h_arm;                              % [m^3] Geometrický objem (volume)
+m_arm   = rho_ABS * V_arm * infill;                           % [kg] Hmotnost (mass) ramene (~15,6 g)
+J_arm   = (1/3) * m_arm * L_arm^2 + (1/12) * m_arm * w_arm^2; % [kg*m^2] Moment setrvačnosti (J) ramene
+% Pozn.: rameno 2 má stejnou délku, proto se pro M2 počítá se stejným J_arm.
+% (Zatížení kloubu 1 ramenem 2 a motorem M2 zde zatím není zahrnuto.)
 
-%% 2. Encoder, Angle Limits (240° Range) & Driver Protection (CV3)
-PPR        = 11;           % [pulses/rev] Motor shaft encoder pulses per channel
-gear_ratio = 45;           % [-] Nominal gearbox ratio (~1:45)
-CPR        = 1972;         % [counts/rev] Quadrature counts per output shaft turn (4 * PPR * i)
-i_gear     = CPR / (4 * PPR); % [-] Exact gear ratio from CPR (~44.82)
-enc_sign   = +1;           % [-] Encoder direction sign (+1: CW increases counter)
+%% 1b. Motor M1 (kloub 1, TB6612 kanál A) – identifikace 24. 11. 2026
+% Změřeno na desce skriptem cvika/CV4/rychla_cesta/zmer_motor.m (verze pro SCARA:
+% pohyb v rozsahu +-105°, po každém běhu návrat do 0 v uzavřené smyčce):
+%   běh B: skoky v otevřené smyčce u = 0,2 -> 118 °/s, u = 0,4 -> 273 °/s
+%   kontrola modelem (1. řád + mrtvé pásmo): RMS 21 °/s při rozsahu 273 °/s
+% CPR změřeno ručně: 20 otáček výstupní hřídele, stav čítače / 20.
+% Zapojení: PWMA = PB6 (TIM4_CH1, D10), AIN1 = PB10, AIN2 = PC7,
+%           enkodér PA0/PA1 (TIM2, 32bitový čítač).
+M1_CPR       = 1976;       % [pulzy/ot] Kvadraturní pulzy na otáčku výstupní hřídele (counts per revolution)
+M1_K         = 774;        % [°/s na jednotku střídy] Ustálené zesílení rychlosti
+M1_tau       = 0.034;      % [s] Mechanická časová konstanta (náběh na 63 %, skok 0,2 -> 0,4)
+M1_u0_plus   = 0.08;       % [-] Statické mrtvé pásmo pro u > 0 (střída rozjezdu)
+M1_u0_minus  = -0.08;      % [-] Statické mrtvé pásmo pro u < 0
+M1_u0        = (abs(M1_u0_plus) + abs(M1_u0_minus)) / 2;   % [-] 0,08
+% Kloub 1 se otáčí o 360° a víc, bez mechanického dorazu. Limit je jen ochrana
+% před přetečením 32bitového čítače TIM2 (int32: ±2 147 483 647 kroků, tj. asi
+% ±1,09 milionu otáček) – v praxi tedy bez limitu. Rezerva 30° na doběh.
+M1_cnt_max   = 2^31 - 1;   % [kroky] Největší kladný stav 32bitového čítače (counter max)
+M1_theta_max = floor(M1_cnt_max * 360 / M1_CPR) - 30;     % [°] ~ +3,9e8° (asi 1,09 milionu otáček)
+M1_theta_min = -M1_theta_max;                             % [°]
 
-% Angle limits: 240° total range (-120° to +120° around 0° home position)
-% Note: Using [-120, +120] keeps home (0°) at the center of the workspace so
-% the arm does not start on an active limit switch at t = 0.
-% (If 0..240° is desired instead, set theta_min = 0; theta_max = 240;)
-theta_min      = -120;     % [deg] Software CCW limit
-theta_max      = +120;     % [deg] Software CW limit
-theta_mech_min = theta_min - 5; % [deg] Physical hard-stop CCW (-125°, 5° coast margin)
-theta_mech_max = theta_max + 5; % [deg] Physical hard-stop CW (+125°, 5° coast margin)
+%% 1c. Motor M2 (kloub 2, TB6612 kanál B) – ZATÍM NEZMĚŘENO
+% Zapojení: PWMB = PB7 (TIM4_CH2), BIN1 = PB0 (A3), BIN2 = PB1,
+%           enkodér PA8/PA9 (D7/D8, TIM1 – jen 16bitový čítač).
+% K, tau a u0 jsou zatím převzaté z M1 – po měření (zmer_motory.m) přepsat.
+M2_CPR       = 1975;       % [pulzy/ot] Kvadraturní pulzy na otáčku (counts per revolution), změřeno ručně 25. 11. 2026
+M2_K         = M1_K;       % [°/s na jednotku střídy] Ustálené zesílení rychlosti (ZATÍM z M1)
+M2_tau       = M1_tau;     % [s] Mechanická časová konstanta (ZATÍM z M1)
+M2_u0_plus   = M1_u0_plus; % [-] Mrtvé pásmo pro u > 0 (ZATÍM z M1)
+M2_u0_minus  = M1_u0_minus;% [-] Mrtvé pásmo pro u < 0 (ZATÍM z M1)
+M2_u0        = (abs(M2_u0_plus) + abs(M2_u0_minus)) / 2;
+% Kloub 2 má rozsah ±120° (mechanický doraz ±125°). 16bitový čítač TIM1
+% (int16: ±32 767 kroků, asi ±16,6 otáčky) na to stačí s velkou rezervou.
+M2_theta_min = -120;       % [°] Softwarový limit CCW
+M2_theta_max = +120;       % [°] Softwarový limit CW
 
-% TB6612FNG driver cap and stall protection
-u_max   = 0.60;            % [-] Max PWM duty cycle (60% -> ~1.0 A continuous limit)
-N       = 10;              % [-] Speed filter window (samples) for stall watcher
-stall_u = 0.30;            % [-] Stall watcher duty threshold: |u| > stall_u ...
-stall_w = 5;               % [deg/s] ... and |omega| < stall_w ...
-stall_t = 0.5;             % [s] ... for longer than stall_t -> trips stall latch
+%% 2. Enkodér, limity úhlu a ochrana driveru (CV3)
+PPR        = 11;           % [pulzy/ot] Pulzy na otáčku hřídele motoru v jednom kanálu (pulses per revolution)
+gear_ratio = 45;           % [-] Jmenovitý převodový poměr (gear ratio) (~1:45)
 
-%% 3. DC Motor Model (GA25-370 + 15 cm ABS Arm, Horizontal Plane, No Backlash)
-% Base motor parameters (from CV3/CV4 station identification)
-V_M       = 12.0;          % [V] Supply voltage
-R_mot     = 6.7;           % [Ohm] Winding resistance (03_znalosti_03, sec. 1.5)
-R_drv     = 0.5;           % [Ohm] TB6612FNG H-bridge resistance
-R_tot     = R_mot + R_drv; % [Ohm] Total loop resistance (7.2 Ohm)
+% --- M1 ---
+CPR        = M1_CPR;       % [pulzy/ot] Kvadraturní pulzy na otáčku výstupní hřídele (counts per revolution, 4 * PPR * i)
+i_gear     = CPR / (4 * PPR); % [-] Přesný převodový poměr (gear) z CPR (~44,9)
+enc_sign   = +1;           % [-] Znaménko (sign) směru enkodéru (+1: CW zvyšuje čítač)
 
-K         = 791;           % [deg/s per unit duty] Steady-state velocity gain
-tau_motor = 0.035;         % [s] Base mechanical time constant (motor + unloaded hub)
-u0        = 0.07;          % [-] Dead-band duty (dry Coulomb friction in gearbox)
+% Limity úhlu M1: bez mechanického dorazu, jen ochrana 32bitového čítače
+% (scara_sw_test.slx tak nemá u kloubu 1 žádný mechanický doraz)
+theta_min      = M1_theta_min; % [°] Ochranný limit CCW (přetečení čítače, ~ -3,9e8°)
+theta_max      = M1_theta_max; % [°] Ochranný limit CW (přetečení čítače, ~ +3,9e8°)
+theta_mech_min = theta_min - 5; % [°] "Mechanický" (mechanical) doraz CCW – u M1 jen formálně
+theta_mech_max = theta_max + 5; % [°] "Mechanický" (mechanical) doraz CW – u M1 jen formálně
 
-% Effect of the 15 cm ABS arm inertia on mechanical time constant tau:
-% From 03_znalosti_03 (eq. 4): tau = J_out / b_eq_out, where electromagnetic
-% damping reflected to output shaft is b_eq_out = i^2 * (kt * ke) / R_tot.
-ke_mot    = V_M / (i_gear * (K * pi / 180));      % [V*s/rad] Back-EMF / torque constant
-b_eq_out  = (i_gear^2) * (ke_mot^2) / R_tot;      % [N*m*s/rad] Reflected damping at output
-d_tau_arm = J_arm / b_eq_out;                     % [s] Time constant increase from ABS arm
-tau       = tau_motor + d_tau_arm;                % [s] Total time constant (motor + ABS arm)
+% --- M2 ---
+CPR_2       = M2_CPR;          % [pulzy/ot] Kvadraturní pulzy na otáčku (counts per revolution)
+i_gear_2    = CPR_2 / (4 * PPR); % [-] Přesný převodový poměr (gear) z CPR
+enc_sign_2  = +1;              % [-] Znaménko (sign) směru enkodéru (+1: CW zvyšuje čítač)
+% Limity úhlu M2: celkový rozsah 240° (-120° až +120° kolem výchozí polohy 0°)
+% Pozn.: rozsah [-120, +120] drží výchozí polohu (0°) uprostřed pracovního
+% prostoru, takže rameno při t = 0 nestartuje na aktivním koncovém spínači.
+theta_min_2      = M2_theta_min;    % [°] Softwarový limit CCW (-120°)
+theta_max_2      = M2_theta_max;    % [°] Softwarový limit CW (+120°)
+theta_mech_min_2 = theta_min_2 - 5; % [°] Mechanický (mechanical) doraz CCW (-125°, 5° rezerva na doběh)
+theta_mech_max_2 = theta_max_2 + 5; % [°] Mechanický (mechanical) doraz CW (+125°, 5° rezerva na doběh)
 
-%% 4. Controller Design (Znalosti 04, Tuned for Motor + SCARA Arm)
-zeta_P = 1.0;                                     % Critical damping for zero overshoot
-Kp_P   = 1 / (4 * zeta_P^2 * tau * K);            % P position gain
+% Strop střídy driveru TB6612FNG a hlídač zaseknutí (stall) – společné pro M1 i M2
+u_max   = 0.60;            % [-] Nejvyšší (max) střída PWM (60 % -> ~1,0 A trvale)
+N       = 10;              % [-] Okno filtru rychlosti (počet vzorků) pro hlídač zaseknutí
+stall_u = 0.30;            % [-] Hlídač zaseknutí (stall): |u| > stall_u ...
+stall_w = 5;               % [°/s] ... a |omega| < stall_w ...
+stall_t = 0.5;             % [s] ... déle než stall_t -> sepne západka zaseknutí
 
-wn     = 40;  zeta = 1.0;                         % PD/PID natural frequency & damping (zeta=1 -> no overshoot)
-Kp_PD  = wn^2 * tau / K;                          % PD proportional gain
-Kd_PD  = (2 * zeta * wn * tau - 1) / K;           % PD derivative gain
-Ki_PID = Kp_PD / (10 / wn);                       % PID integral gain (Ti = 10/wn)
+%% 3. Model DC motoru (GA25-370 + rameno 15 cm z ABS, vodorovná rovina, bez vůle)
+% Základní parametry motoru (z identifikace na stanici v CV3/CV4)
+V_M       = 12.0;          % [V] Napájecí napětí motoru (voltage, motor)
+R_mot     = 6.7;           % [Ohm] Odpor vinutí motoru (resistance, motor) (03_znalosti_03, odd. 1.5)
+R_drv     = 0.5;           % [Ohm] Odpor H-můstku TB6612FNG (resistance, driver)
+R_tot     = R_mot + R_drv; % [Ohm] Celkový (total) odpor smyčky (7,2 Ohm)
 
-tau_cl = tau / 4;                                 % Inner PI speed loop closed-loop time constant
-Kv     = tau / (K * tau_cl);                      % Inner PI speed proportional gain
-Kiv    = Kv / tau;                                % Inner PI speed integral gain (pole cancellation)
+% --- M1 ---
+K         = M1_K;          % [°/s na jednotku střídy] Ustálené zesílení rychlosti (dříve 791)
+tau_motor = M1_tau;        % [s] Základní mechanická časová konstanta motoru (dříve 0,035)
+u0        = M1_u0;         % [-] Mrtvé pásmo střídy (suché Coulombovo tření v převodovce, dříve 0,07)
 
-%% 5. Controller Mode & Simulation Parameters (Same Names as cv4_hotovy.slx)
-MODE    = 4;               % 0 manual u_manual, 1 P, 2 PD, 3 PID, 4 cascade, 5 relay, 6 my controller
-REF     = 90;              % [deg] Target joint angle (within -120° .. +120°)
-PROFILE = 1;               % 1 = trapezoidal velocity profile, 0 = step reference
-VMAX    = round(0.6 * K * (u_max - u0));   % [deg/s] Max profile velocity
-AMAX    = round(VMAX / (3 * tau), -1);     % [deg/s^2] Max profile acceleration
-KP      = Kp_P;            % P gain (MODE 1–3)
-KI      = Ki_PID;          % I gain (MODE 3)
-KD      = Kd_PD;           % D gain (MODE 2, 3)
-D_MEAS  = 1;               % 1 = derivative on measurement (-omega_c), 0 = derivative on error
-AW      = 1;               % 1 = anti-windup clamping enabled
-KPOS    = 12;              % [1/s] Cascade outer P gain: omega_ref = KPOS * e
-KV      = Kv;              % Cascade inner speed P gain
-KIV     = Kiv;             % Cascade inner speed I gain
-FF      = 1;               % 1 = velocity/duty feedforward in cascade
-RELAY_D = 0.4;             % Relay amplitude (MODE 5, Ziegler-Nichols)
-FB_SIGN = -1;              % Feedback sign: e = r + FB_SIGN * theta
-N_CTRL  = 10;              % Controller speed estimation window (1..50 samples)
-DIV     = 1;               % Controller period multiplier (T_ctrl = DIV * Ts)
-DIST    = 0;               % Input disturbance added to duty cycle u
-U0C     = 1;               % 1 = dead-band compensation enabled
+% Vliv setrvačnosti ramene 15 cm z ABS na mechanickou časovou konstantu tau:
+% Podle 03_znalosti_03 (rov. 4): tau = J_out / b_eq_out, kde elektromagnetické
+% tlumení přepočtené na výstupní hřídel je b_eq_out = i^2 * (kt * ke) / R_tot.
+ke_mot    = V_M / (i_gear * (K * pi / 180));      % [V*s/rad] Konstanta indukovaného napětí / momentu motoru (back-EMF constant)
+b_eq_out  = (i_gear^2) * (ke_mot^2) / R_tot;      % [N*m*s/rad] Ekvivalentní (equivalent) tlumení přepočtené na výstup (output)
+d_tau_arm = J_arm / b_eq_out;                     % [s] Přírůstek (delta) časové konstanty vlivem ramene (arm)
+tau       = tau_motor + d_tau_arm;                % [s] Celková časová konstanta (motor + rameno)
 
-% Panel / runtime control variables (enable = 1 so simulation runs immediately)
-u_manual       = 0;
-enable         = 1;
-brake_at_limit = 1;
-home_cmd       = 0;
-stall_reset    = 0;
+% --- M2 (stejný výpočet, rameno stejné délky) ---
+K_2         = M2_K;
+tau_motor_2 = M2_tau;
+u0_2        = M2_u0;
+ke_mot_2    = V_M / (i_gear_2 * (K_2 * pi / 180));
+b_eq_out_2  = (i_gear_2^2) * (ke_mot_2^2) / R_tot;
+d_tau_arm_2 = J_arm / b_eq_out_2;
+tau_2       = tau_motor_2 + d_tau_arm_2;
 
-fprintf('\n--- constants.m (SCARA 1st Arm SW Simulation) ---\n');
-fprintf('SCARA Arm 1 (ABS): L = %.0f cm, m = %.1f g, J_arm = %.2e kg*m^2\n', ...
+%% 4. Návrh regulátorů (Znalosti 04, naladěno pro motor + rameno SCARA)
+zeta_P = 1.0;                                     % Kritické tlumení (zeta) -> bez překmitu
+wn     = 40;  zeta = 1.0;                         % PD/PID: vlastní frekvence (omega_n) a tlumení (zeta = 1 -> bez překmitu)
+
+% --- M1 ---
+Kp_P   = 1 / (4 * zeta_P^2 * tau * K);            % Zesílení P regulátoru polohy
+Kp_PD  = wn^2 * tau / K;                          % Proporcionální zesílení PD
+Kd_PD  = (2 * zeta * wn * tau - 1) / K;           % Derivační zesílení PD
+Ki_PID = Kp_PD / (10 / wn);                       % Integrační zesílení PID (Ti = 10/wn)
+tau_cl = tau / 4;                                 % Časová konstanta vnitřní PI smyčky rychlosti v uzavřené smyčce (closed loop)
+Kv     = tau / (K * tau_cl);                      % Proporcionální zesílení vnitřní PI smyčky rychlosti (velocity)
+Kiv    = Kv / tau;                                % Integrační zesílení vnitřní PI smyčky rychlosti (vykrácení pólu)
+
+% --- M2 ---
+Kp_P_2   = 1 / (4 * zeta_P^2 * tau_2 * K_2);
+Kp_PD_2  = wn^2 * tau_2 / K_2;
+Kd_PD_2  = (2 * zeta * wn * tau_2 - 1) / K_2;
+Ki_PID_2 = Kp_PD_2 / (10 / wn);
+tau_cl_2 = tau_2 / 4;
+Kv_2     = tau_2 / (K_2 * tau_cl_2);
+Kiv_2    = Kv_2 / tau_2;
+
+%% 5. Režim regulátoru a parametry simulace (stejná jména jako v cv4_hotovy.slx)
+% --- M1 ---
+MODE    = 4;               % Režim (mode): 0 ruční u_manual, 1 P, 2 PD, 3 PID, 4 kaskáda, 5 relé, 6 vlastní regulátor
+REF     = 90;              % [°] Žádaný úhel kloubu 1 (reference), bez omezení rozsahu (i víc otáček)
+PROFILE = 1;               % 1 = lichoběžníkový rychlostní profil (profile), 0 = skok žádané hodnoty
+VMAX    = round(0.6 * K * (u_max - u0));   % [°/s] Nejvyšší (max) rychlost (velocity) profilu
+AMAX    = round(VMAX / (3 * tau), -1);     % [°/s^2] Nejvyšší (max) zrychlení (acceleration) profilu
+KP      = Kp_P;            % Zesílení P (MODE 1–3)
+KI      = Ki_PID;          % Zesílení I (MODE 3)
+KD      = Kd_PD;           % Zesílení D (MODE 2, 3)
+D_MEAS  = 1;               % 1 = derivace z měřené veličiny (measurement, -omega_c), 0 = derivace z odchylky
+AW      = 1;               % 1 = zapnutý anti-windup (zastavení integrace v saturaci)
+KPOS    = 12;              % [1/s] Vnější P zesílení kaskády pro polohu (position): omega_ref = KPOS * e
+KV      = Kv;              % Vnitřní P zesílení rychlosti (velocity) v kaskádě
+KIV     = Kiv;             % Vnitřní I zesílení rychlosti (integral, velocity) v kaskádě
+FF      = 1;               % 1 = dopředná vazba (feedforward) rychlosti/střídy v kaskádě
+RELAY_D = 0.4;             % Amplituda relé (relay, MODE 5, Ziegler–Nichols)
+FB_SIGN = -1;              % Znaménko (sign) zpětné vazby (feedback): e = r + FB_SIGN * theta
+N_CTRL  = 10;              % Okno odhadu rychlosti pro regulátor (controller), 1..50 vzorků
+DIV     = 1;               % Dělitel (divider) periody regulátoru (T_ctrl = DIV * Ts)
+DIST    = 0;               % Porucha (disturbance) přičtená ke střídě u
+U0C     = 1;               % 1 = zapnutá kompenzace mrtvého pásma (u0 compensation)
+
+% --- M2 (význam stejný jako u M1) ---
+MODE_2    = 4;
+REF_2     = 0;             % [°] Žádaný úhel kloubu 2, v rozsahu -120° .. +120°
+PROFILE_2 = 1;
+VMAX_2    = round(0.6 * K_2 * (u_max - u0_2));
+AMAX_2    = round(VMAX_2 / (3 * tau_2), -1);
+KP_2      = Kp_P_2;
+KI_2      = Ki_PID_2;
+KD_2      = Kd_PD_2;
+D_MEAS_2  = 1;
+AW_2      = 1;
+KPOS_2    = 12;
+KV_2      = Kv_2;
+KIV_2     = Kiv_2;
+FF_2      = 1;
+RELAY_D_2 = 0.4;
+FB_SIGN_2 = -1;
+N_CTRL_2  = 10;
+DIV_2     = 1;
+DIST_2    = 0;
+U0C_2     = 1;
+
+% Ovládací proměnné panelu / za běhu (enable = 1, aby SW simulace hned běžela;
+% modely pro desku si v PreLoadFcn nastaví enable = 0, enable_2 = 0)
+u_manual       = 0;    u_manual_2       = 0;
+enable         = 1;    enable_2         = 1;
+brake_at_limit = 1;    brake_at_limit_2 = 1;
+home_cmd       = 0;    home_cmd_2       = 0;
+stall_reset    = 0;    stall_reset_2    = 0;
+
+fprintf('\n--- constants.m (SCARA: M1 + M2) ---\n');
+fprintf('Arm (ABS):     L = %.0f cm, m = %.1f g, J_arm = %.2e kg*m^2\n', ...
         L_arm*100, m_arm*1000, J_arm);
-fprintf('Motor + Arm:       K = %.0f deg/s, tau = %.2f ms (motor %.1f ms + arm %.2f ms), u0 = %.3f\n', ...
-        K, tau*1e3, tau_motor*1e3, d_tau_arm*1e3, u0);
-fprintf('Angle Limits:      software [%+d°, %+d°] (240° range), mech stops [%+d°, %+d°]\n', ...
-        theta_min, theta_max, theta_mech_min, theta_mech_max);
-fprintf('Cascade (MODE 4):  KPOS = %g, KV = %.5f, KIV = %.4f | Profile: VMAX = %g deg/s, AMAX = %g deg/s^2\n', ...
+fprintf('M1 motor+arm:  K = %.0f deg/s, tau = %.2f ms (motor %.1f + arm %.2f), u0 = %.3f, CPR = %d\n', ...
+        K, tau*1e3, tau_motor*1e3, d_tau_arm*1e3, u0, CPR);
+fprintf('M2 motor+arm:  K = %.0f deg/s, tau = %.2f ms (motor %.1f + arm %.2f), u0 = %.3f, CPR = %d\n', ...
+        K_2, tau_2*1e3, tau_motor_2*1e3, d_tau_arm_2*1e3, u0_2, CPR_2);
+fprintf('Limits:        M1 [%+.3g°, %+.3g°] (32-bit counter, no stops) | M2 [%+d°, %+d°] (mech [%+d°, %+d°])\n', ...
+        theta_min, theta_max, theta_min_2, theta_max_2, theta_mech_min_2, theta_mech_max_2);
+fprintf('Cascade M1:    KPOS = %g, KV = %.5f, KIV = %.4f | VMAX = %g deg/s, AMAX = %g deg/s^2\n', ...
         KPOS, KV, KIV, VMAX, AMAX);
-fprintf('Default Run:       MODE = %d, PROFILE = %d, enable = %d, REF = %+g°\n', ...
-        MODE, PROFILE, enable, REF);
+fprintf('Cascade M2:    KPOS = %g, KV = %.5f, KIV = %.4f | VMAX = %g deg/s, AMAX = %g deg/s^2\n', ...
+        KPOS_2, KV_2, KIV_2, VMAX_2, AMAX_2);
+fprintf('Default run:   M1 MODE %d, REF %+g° | M2 MODE %d, REF %+g° | enable %d / %d\n', ...
+        MODE, REF, MODE_2, REF_2, enable, enable_2);
 fprintf('-------------------------------------------------\n\n');
