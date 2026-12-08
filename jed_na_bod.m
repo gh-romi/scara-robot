@@ -28,7 +28,7 @@ if any(src ~= 0)
     warning('jed_na_bod:refsrc', 'REF_SRC = %g, REF_SRC_2 = %g -> board follows the test signal, not REF', src);
 end
 
-th_now = measured_angles();
+th_now = measured_angles(m);
 if any(isnan(th_now)), th_now = [base_or('REF', 0) base_or('REF_2', 0)]; end
 [t1, t2, ok, msg] = scara_ik(x, y, kin, th_now);
 th = [t1 t2];
@@ -47,20 +47,20 @@ if o.Wait
     t0 = tic;
     while toc(t0) < o.Timeout
         pause(0.2);
-        a = measured_angles();
+        a = measured_angles(m);
         if all(abs(a - th) < o.Tol), break; end
     end
-    a = measured_angles();
+    a = measured_angles(m);
     [xa, ya] = scara_fk(a(1), a(2), kin);
     fprintf('   arrived after %.1f s: theta = [%.2f %.2f] deg, tip error %.2f mm\n', ...
         toc(t0), a, 1e3 * hypot(xa - x, ya - y));
 end
 end
 
-function a = measured_angles()
+function a = measured_angles(m)
 % poslední naměřené úhly z běžícího běhu v Data Inspectoru (NaN, když nejsou)
 a = [NaN NaN];
-r = Simulink.sdi.Run.getLatest;
+r = posledni_beh(m);
 if isempty(r), return; end
 nm = {'theta', 'theta_2'};
 for k = 1:2

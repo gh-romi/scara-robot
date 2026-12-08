@@ -12,8 +12,8 @@ function [th1, th2, ok, msg] = scara_ik(x, y, kin, th_now)
 %   msg     ... popis důvodu
 %
 %   Ze dvou řešení (loket vlevo / vpravo) se vybere to, které je v limitu kloubu 1
-%   (kin.lim1) a nejblíž aktuálním úhlům. M2 nemá limit -> theta_2 se volí z
-%   otáček +-360° tak, aby byla nejblíž aktuální hodnotě (nejkratší cesta).
+%   (kin.lim1) a nejblíž aktuálním úhlům. Pro M2 se theta_2 volí z
+%   otáček +-360° tak, aby byla v limitu kin.lim2 (kabely serva) a nejblíž aktuální hodnotě.
 
 if nargin < 4 || isempty(th_now), th_now = [0 0]; end
 L1 = kin.L1; L2 = kin.L2;
@@ -45,12 +45,18 @@ for sgn = [1 -1]                             % dvě konfigurace lokte (elbow)
         [~, k] = min(abs(alt - th_now(1))); t1 = alt(k);
     end
     t2 = (q2 - kin.off(2)) / kin.dir(2);
-    t2 = t2 - 360 * round((t2 - th_now(2)) / 360);  % M2 bez limitu: nejkratší cesta
+    t2 = t2 - 360 * round((t2 - th_now(2)) / 360);  % nejkratší cesta k aktuálnímu úhlu
+    if isfield(kin, 'lim2')                          % limit M2 (kabely serva): jen otáčky v limitu
+        alt = t2 + 360 * (-2:2);
+        alt = alt(alt >= kin.lim2(1) & alt <= kin.lim2(2));
+        if isempty(alt), continue; end
+        [~, k] = min(abs(alt - th_now(2))); t2 = alt(k);
+    end
     cand(end+1, :) = [t1, t2, abs(t1 - th_now(1)) + abs(t2 - th_now(2))]; %#ok<AGROW>
 end
 
 if isempty(cand)
-    msg = sprintf('point (%.1f, %.1f) mm needs joint 1 outside its limits [%g, %g] deg', ...
+    msg = sprintf('point (%.1f, %.1f) mm needs a joint outside its limits (J1 [%g, %g] deg)', ...
         1e3 * x, 1e3 * y, kin.lim1(1), kin.lim1(2));
     return
 end
