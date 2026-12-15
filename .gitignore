@@ -34,7 +34,12 @@ doc/
 cvika/
 *.pdf
 !/dotaznik_projekt_student - Copy.pdf
+!zaverecna_zprava.pdf
 
 SCARA_robot_model/
 SCARA_robot.zip
 SCARA_robot.stp
+
+.claude/
+.obsidian/
+.trash/
