@@ -21,7 +21,7 @@ if nargin < 1 || isempty(run), run = -1; end
 o = struct('Speed', 1, 'Animate', true, 'Video', '', 'Model', 'scara_mb_cad');
 for k = 1:2:numel(varargin), o.(varargin{k}) = varargin{k + 1}; end
 
-here = fileparts(mfilename('fullpath'));
+here = fileparts(fileparts(mfilename('fullpath')));   % kořen projektu (skript je v podsložce)
 cd(here);
 if ~evalin('base', 'exist(''scara_kin'', ''var'')'), evalin('base', 'run(''constants.m'')'); end
 kin = evalin('base', 'scara_kin');

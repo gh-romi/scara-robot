@@ -24,6 +24,7 @@ function [ok, info] = kresli_kruznici(c, r, varargin)
 %   rovně k dalšímu REF -> při malém poloměru a pomalém updatu se kružnice zkreslí na
 %   mnohoúhelník (úsečka g mm má od oblouku odchylku g^2/(8 r)).
 % -------------------------------------------------------------------------
+nastav_cesty;                                  % podsložky projektu do cesty, aktuální složka = kořen
 o = struct('Speed', 0.02, 'Start', 0, 'Dir', 1, 'Overlap', 0.003, 'Step', 0.001, ...
     'PenDelay', 0.4, 'Plot', false, 'DryRun', false, 'Model', 'scara_hw_2m', 'Timeout', 10);
 for k = 1:2:numel(varargin), o.(varargin{k}) = varargin{k + 1}; end

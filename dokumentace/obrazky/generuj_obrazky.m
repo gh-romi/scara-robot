@@ -11,6 +11,7 @@
 % -------------------------------------------------------------------------
 koren = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cd(koren);
+nastav_cesty;                                  % simulace/scara_sw_test.slx do cesty
 vystup = fullfile(koren, 'dokumentace', 'obrazky');
 evalin('base', 'run(''constants.m'')');
 
@@ -87,7 +88,7 @@ save(fullfile(vystup, 'odezva_simulace.mat'), 'vys', 'skok');
 %% 2) identifikace motorů (běh B zmer_motory: skoky střídy v otevřené smyčce)
 f = figure('Color', 'w', 'Position', [100 100 900 360]);
 zdroje = {'zmer_motory_debug.mat'};
-D = load(fullfile(koren, zdroje{1}));
+D = load(fullfile(koren, 'mereni', zdroje{1}));
 mots = D.mots;
 par = {[evalin('base', 'M1_K') evalin('base', 'M1_tau') evalin('base', 'M1_u0')], ...
        [evalin('base', 'M2_K') evalin('base', 'M2_tau') evalin('base', 'M2_u0')]};

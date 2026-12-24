@@ -12,12 +12,14 @@ function make_scara_mb
 %   Rozměry: sekce 1 a 1d v constants.m (L1, L2, w_arm, h_arm, d_mot, l_mot, base_*).
 %   Po exportu z Inventoru se tvary (Brick/Cylinder Solid) nahradí File Solid bloky.
 % -------------------------------------------------------------------------
-proj = fileparts(mfilename('fullpath'));
+proj = fileparts(fileparts(mfilename('fullpath')));   % kořen projektu (skript je v podsložce)
+mdir = fullfile(proj, 'archiv');                          % sem se ukládá model
 cd(proj);
 m = 'scara_mb';
 evalin('base', 'run(''constants.m'')');
 if bdIsLoaded(m), close_system(m, 0); end
-if isfile([m '.slx']), copyfile([m '.slx'], [m '_zaloha.slx']); delete([m '.slx']); end
+mf = fullfile(mdir, [m '.slx']);
+if isfile(mf), copyfile(mf, fullfile(mdir, [m '_zaloha.slx'])); delete(mf); end
 new_system(m);
 
 % ---- pomocné funkce pro bloky ----
@@ -151,6 +153,6 @@ set_param(m, 'PreLoadFcn', sprintf(['if ~exist(''scara_kin'', ''var''), run(''co
     'MaxStep', '0.01', 'SignalLogging', 'on', 'SignalLoggingName', 'logsout', ...
     'SimMechanicsOpenEditorOnUpdate', 'on');
 set_param(m, 'Description', 'SCARA 3D model (Simscape Multibody), jednoduché tvary; vstupy th1, th2 [deg].');
-save_system(m, fullfile(proj, [m '.slx']));
+save_system(m, mf);
 fprintf('saved %s\n', which([m '.slx']));
 end

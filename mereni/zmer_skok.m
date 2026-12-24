@@ -71,7 +71,7 @@ legend('profil žádané hodnoty r', 'poloha \theta', 'Location', 'southeast');
 subplot(2, 1, 2);
 plot(t, u, 'r'); grid on; ylim([-0.7 0.7]);
 xlabel('čas t (s)'); ylabel('střída u (–)'); title('akční veličina');
-here = fileparts(mfilename('fullpath'));
+here = fileparts(fileparts(mfilename('fullpath')));   % kořen projektu (skript je v podsložce)
 exportgraphics(f, fullfile(here, 'dokumentace', 'obrazky', sprintf('odezva_mereni_kloub%d.png', kloub)), ...
     'Resolution', 150);
 save(fullfile(here, 'dokumentace', 'obrazky', sprintf('odezva_mereni_kloub%d.mat', kloub)), 'vys', 'skok');

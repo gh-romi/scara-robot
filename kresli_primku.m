@@ -18,6 +18,7 @@ function [ok, info] = kresli_primku(p0, p1, varargin)
 %   MODE = MODE_2 = 4, enable = enable_2 = 1; polohy serva servo_up_us / servo_down_us
 %   v constants.m (najdi je funkcí servo_test).
 % -------------------------------------------------------------------------
+nastav_cesty;                                  % podsložky projektu do cesty, aktuální složka = kořen
 o = struct('Speed', 0.03, 'PenDelay', 0.4, 'DryRun', false, 'Model', 'scara_hw_2m', 'Timeout', 10);
 for k = 1:2:numel(varargin), o.(varargin{k}) = varargin{k + 1}; end
 m = o.Model;

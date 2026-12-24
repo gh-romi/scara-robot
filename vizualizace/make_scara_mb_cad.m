@@ -4,8 +4,8 @@ function make_scara_mb_cad
 %   make_scara_mb_cad    % přepíše scara_mb_cad.slx (záloha: scara_mb_cad_zaloha.slx)
 %
 %   Díly: cad/parts/*.step + cad/parts/parts.csv (poloha každého dílu v sestavě).
-%   Vytvořeno ze SCARA_robot.stp (export z Inventoru) skriptem cad/step_split.py:
-%       python -I cad/step_split.py SCARA_robot.stp <výstupní složka>
+%   Vytvořeno z cad/SCARA_robot.stp (export z Inventoru) skriptem cad/step_split.py:
+%       python -I cad/step_split.py cad/SCARA_robot.stp <výstupní složka>
 %   Po změně CAD: znovu rozřezat, zkopírovat potřebné díly do cad/parts a spustit tuto funkci.
 %
 %   Osy kloubů a délky ramen se počítají z CAD: osa kloubu 1 = střed naboj_1,
@@ -14,7 +14,8 @@ function make_scara_mb_cad
 %   q = 0 -> rameno míří podél +x souřadnic sestavy. Výstupy tip_x, tip_y [m] =
 %   poloha hrotu fixy vůči ose kloubu 1 (stejně jako scara_fk).
 % -------------------------------------------------------------------------
-proj = fileparts(mfilename('fullpath'));
+proj = fileparts(fileparts(mfilename('fullpath')));   % kořen projektu (skript je v podsložce)
+mdir = fullfile(proj, 'vizualizace');                          % sem se ukládá model
 cd(proj);
 m = 'scara_mb_cad';
 evalin('base', 'run(''constants.m'')');
@@ -56,7 +57,8 @@ link2 = {'naboj_2', [0.3 0.3 0.3], ''; 'rameno2_1', [0.95 0.55 0.15], ''; ...
     'rameno_servaSG90_Micro_Servo_9g_Tower_Pr_1', [0.95 0.95 0.95], ''};
 
 if bdIsLoaded(m), close_system(m, 0); end
-if isfile([m '.slx']), copyfile([m '.slx'], [m '_zaloha.slx']); delete([m '.slx']); end
+mf = fullfile(mdir, [m '.slx']);
+if isfile(mf), copyfile(mf, fullfile(mdir, [m '_zaloha.slx'])); delete(mf); end
 new_system(m);
 y = 0;                                               % rozmístění bloků v diagramu
 
@@ -204,6 +206,6 @@ set_param(m, 'PreLoadFcn', sprintf(['if ~exist(''scara_kin'', ''var''), run(''co
     'SolverType', 'Variable-step', 'Solver', 'ode23t', 'MaxStep', '0.01', ...
     'SignalLogging', 'on', 'SignalLoggingName', 'logsout', 'SimMechanicsOpenEditorOnUpdate', 'on');
 set_param(m, 'Description', 'SCARA 3D model z dílů CAD (Simscape Multibody); vstupy th1, th2 [deg].');
-save_system(m, fullfile(proj, [m '.slx']));
+save_system(m, mf);
 fprintf('saved %s\n', which([m '.slx']));
 end

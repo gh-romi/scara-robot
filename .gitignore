@@ -1,11 +1,12 @@
-# MATLAB & Simulink autosave / version backup files
+# MATLAB & Simulink: autosave a zálohy
 *.asv
 *.m~
 *.autosave
 *.slx.r20*
 *.slx.original
+*_zaloha.slx
 
-# Simulink cache, code generation, and project temp files
+# Simulink: cache a vygenerovaný kód (vytvoří se znovu při simulaci / buildu)
 slprj/
 *.slxc
 *_ert_rtw/
@@ -13,33 +14,31 @@ slprj/
 .SimulinkProject/
 resources/
 
-# STM32 Nucleo firmware binaries & CubeMX generated HAL (keep *.ioc tracked!)
+# Firmware: přeložený program pro Nucleo (vytvoří se znovu při buildu)
 *.bin
 *.elf
 *.hex
 *.map
-**/Drivers/
-**/STM32CubeIDE/
+
+# CubeMX: vygenerované knihovny a projekt IDE (cv4.ioc zůstává v gitu)
+cv4/Drivers/
+cv4/STM32CubeIDE/
 .mxproject
 
-# Python & OS / IDE local files
+# Python, OS, editory
 .venv/
 __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
-
-# Slozky a zadani ze cvik
-doc/
-cvika/
-*.pdf
-!/dotaznik_projekt_student - Copy.pdf
-!zaverecna_zprava.pdf
-
-SCARA_robot_model/
-SCARA_robot.zip
-SCARA_robot.stp
-
 .claude/
 .obsidian/
 .trash/
+
+# Podklady z předmětu a osobní poznámky (jen lokálně)
+podklady/
+dokumentace/cast B.md
+
+# CAD: zdrojový projekt Inventoru a archivy (v gitu je jen STEP v cad/)
+cad/inventor/
+*.zip

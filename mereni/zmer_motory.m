@@ -43,7 +43,7 @@ function zmer_motory(mots, varargin)
 %  v každém případě.
 %
 %  VÝSLEDEK: vypíše řádky M1_K = ...; M2_K = ...; atd. k vložení do constants.m
-%  (sekce 1b / 1c) a uloží zmer_motory.mat + zmer_motory.png vedle skriptu.
+%  (sekce 1b / 1c) a uloží zmer_motory.mat + zmer_motory.png do složky mereni/.
 %  CPR se NEMĚŘÍ (20 otáček rukou), bere se z constants.m -- a K se s CPR škáluje.
 % -------------------------------------------------------------------------
 if nargin < 1 || isempty(mots), mots = [1 2]; end
@@ -54,8 +54,10 @@ for k = 1:2:numel(varargin), opt.(varargin{k}) = varargin{k + 1}; end
 u_probe = opt.Probe;                         % střída sondy (probe) v běhu A
 other = setdiff(1:2, mots);                  % nevybraný motor
 hold_other = opt.Hold && ~isempty(other);    % držet nevybraný motor v poloze (kaskáda)
-here = fileparts(mfilename('fullpath'));
+here = fileparts(fileparts(mfilename('fullpath')));   % kořen projektu (skript je v podsložce)
 cd(here);
+mer = fullfile(here, 'mereni');                  % výstupy měření (verzované v gitu)
+if ~isfolder(mer), mkdir(mer); end
 model = 'scara_hw_2m';
 sfx = {'', '_2'};                            % přípona (suffix) proměnných/signálů M1, M2
 mname = {'M1', 'M2'};                        % jméno (name) motoru
@@ -179,7 +181,7 @@ for i = mots
 end
 assert(min(t1, t2) >= 0.25, 'steps too short for a plateau (%.2f / %.2f s) -- widen limits', t1, t2);
 dB = run_board('B: K and tau steps', @steps_sched);
-save(fullfile(here, 'zmer_motory_debug.mat'), 'dA', 'dC', 'dB', 'us', 'mots');   % pro pozdější rozbor (debug)
+save(fullfile(mer, 'zmer_motory_debug.mat'), 'dA', 'dC', 'dB', 'us', 'mots');   % pro pozdější rozbor (debug)
 
 % ---- vyhodnocení každého motoru ----
 res = struct('K', {}, 'tau', {}, 'u0_plus', {}, 'u0_minus', {}, 'CPR', {}, 'rms', {});
@@ -234,8 +236,8 @@ for i = mots
         -abs(res(i).u0_minus), res(i).CPR, res(i).rms);
 end
 meas_date = char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm'));   % datum měření (measurement date)
-save(fullfile(here, 'zmer_motory.mat'), 'res', 'mots', 'meas_date');
-fprintf('saved %s\n', fullfile(here, 'zmer_motory.mat'));
+save(fullfile(mer, 'zmer_motory.mat'), 'res', 'mots', 'meas_date');
+fprintf('saved %s\n', fullfile(mer, 'zmer_motory.mat'));
 
 % ---- grafy (sloupec = motor) ----
 f = figure('Name', 'zmer_motory', 'Visible', 'on', 'Position', [80 80 600*numel(mots) 750]);
@@ -253,7 +255,7 @@ for c = 1:nc
     plot(dC{i}.u, dC{i}.omega, '.'); grid on; xlabel('u'); ylabel('\omega [deg/s]');
     title(sprintf('C: static characteristic, u_0+ = %.2f, u_0- = %.2f', u0p(i), u0m(i)));
 end
-saveas(f, fullfile(here, 'zmer_motory.png'));
+saveas(f, fullfile(mer, 'zmer_motory.png'));
 fprintf('DONE\n');
 
 % ================= průběhy povelů (schedules) -- vnořené funkce =================

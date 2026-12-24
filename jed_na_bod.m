@@ -14,6 +14,7 @@ function [th, ok] = jed_na_bod(x, y, varargin)
 %   Konfigurace lokte se volí podle aktuálních úhlů (poslední hodnoty theta, theta_2
 %   z běžícího záznamu Data Inspectoru, jinak poslední REF, REF_2).
 % -------------------------------------------------------------------------
+nastav_cesty;                                  % podsložky projektu do cesty, aktuální složka = kořen
 o = struct('Wait', false, 'Timeout', 10, 'Tol', 0.5, 'Model', 'scara_hw_2m');
 for k = 1:2:numel(varargin), o.(varargin{k}) = varargin{k + 1}; end
 m = o.Model;

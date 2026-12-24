@@ -17,7 +17,7 @@ function f = zrcadlo_jednoduche_live(varargin)
 % -------------------------------------------------------------------------
 o = struct('Source', 'scara_hw_2m', 'Run', [], 'Rate', 20, 'Trail', 5, 'Ghost', true);
 for k = 1:2:numel(varargin), o.(varargin{k}) = varargin{k + 1}; end
-here = fileparts(mfilename('fullpath'));
+here = fileparts(fileparts(mfilename('fullpath')));   % kořen projektu (skript je v podsložce)
 cd(here);
 if ~evalin('base', 'exist(''scara_kin'', ''var'')'), evalin('base', 'run(''constants.m'')'); end
 kin = evalin('base', 'scara_kin');

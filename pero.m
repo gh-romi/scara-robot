@@ -8,6 +8,7 @@ function pero(stav, varargin)
 %   Přepne servo z ručního režimu (servo_test) na polohy z constants.m (SERVO_MAN = 0)
 %   a pošle změnu na desku (model musí běžet v External mode).
 % -------------------------------------------------------------------------
+nastav_cesty;                                  % podsložky projektu do cesty, aktuální složka = kořen
 o = struct('Model', 'scara_hw_2m');
 for k = 1:2:numel(varargin), o.(varargin{k}) = varargin{k + 1}; end
 if ischar(stav) || isstring(stav)
